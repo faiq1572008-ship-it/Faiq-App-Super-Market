@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Keranjang Belanja - TokoKu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-gray-100">
+
+  <!-- Header -->
+  <header class="bg-white shadow-md sticky top-0 z-40">
+    <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+      <h1 class="text-2xl font-bold text-gray-800">Keranjang Belanja</h1>
+      <a href="index.html" class="text-blue-600 hover:underline">← Kembali ke Toko</a>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="container mx-auto p-4 md:p-8">
+
+    <!-- Daftar Produk -->
+    <div id="cart-items" class="space-y-4"></div>
+
+    <!-- Ringkasan -->
+    <div id="cart-summary" class="mt-8 text-right hidden">
+      <h2 class="text-xl font-semibold">Total: <span id="cart-total" class="text-blue-600">Rp 0</span></h2>
+      <button id="checkout-btn" class="mt-4 bg-green-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-green-700">
+       Checkout
+      </button>
+    </div>
+
+    <p id="empty-cart" class="text-center text-gray-500 mt-10">Keranjang Anda kosong.</p>
+
+    <!-- Form Checkout -->
+    <section id="checkout-section" class="hidden mt-10 bg-white p-6 rounded-lg shadow-lg">
+      <h2 class="text-xl font-bold mb-4 text-gray-800">Data Pembeli</h2>
+      <form id="checkout-form" class="space-y-4">
+        <div>
+          <label class="block text-gray-700 mb-1">Nama Pembeli</label>
+          <input type="text" id="buyer-name" class="w-full border border-gray-300 p-2 rounded" placeholder="Masukkan nama Anda" required>
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Nomor HP</label>
+          <input type="text" id="buyer-phone" class="w-full border border-gray-300 p-2 rounded" placeholder="Contoh: 6281234567890" required>
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Alamat Lengkap</label>
+          <textarea id="buyer-address" class="w-full border border-gray-300 p-2 rounded" rows="3" placeholder="Masukkan alamat pengiriman" required></textarea>
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Nama Pengirim</label>
+          <input type="text" id="sender-name" class="w-full border border-gray-300 p-2 rounded" placeholder="Masukkan nama pengirim (opsional)">
+        </div>
+
+        <!-- Daftar Pesanan -->
+        <div id="order-summary" class="mt-6 border-t pt-4 text-gray-700 text-sm"></div>
+
+        <button type="submit" class="mt-6 w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700">
+          Kirim Pesanan via WhatsApp
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Script -->
+  <script>
+    const cartItemsContainer = document.getElementById('cart-items');
+    const cartSummary = document.getElementById('cart-summary');
+    const emptyCartText = document.getElementById('empty-cart');
+    const cartTotal = document.getElementById('cart-total');
+    const checkoutBtn = document.getElementById('checkout-btn');
+    const checkoutSection = document.getElementById('checkout-section');
+    const orderSummary = document.getElementById('order-summary');
+    const checkoutForm = document.getElementById('checkout-form');
+
+    let cart = JSON.parse(localStorage.getItem('cart')) || [];
+    const FONNTE_API_URL = "https://api.fonnte.com/send";
+    const FONNTE_TOKEN = "mWYtADKmsd6vQBFxM2g9"; // 🔑 Ganti dengan token asli kamu
+    const ADMIN_PHONE = "6283135561066"; // Nomor penerima pesan
+
+    function renderCart() {
+      cartItemsContainer.innerHTML = '';
+      if (cart.length === 0) {
+        cartSummary.classList.add('hidden');
+        emptyCartText.classList.remove('hidden');
+        checkoutSection.classList.add('hidden');
+        return;
+      }
+
+      cartSummary.classList.remove('hidden');
+      emptyCartText.classList.add('hidden');
+
+      let total = 0;
+      cart.forEach((item, index) => {
+        total += item.price * 15000 * item.quantity;
+        const itemElement = document.createElement('div');
+        itemElement.className = 'bg-white p-4 rounded-lg shadow flex items-center justify-between';
+        itemElement.innerHTML = `
+          <div class="flex items-center space-x-4">
+            <img src="${item.image}" alt="${item.title}" class="w-20 h-20 object-contain rounded">
+            <div>
+              <h3 class="text-md font-semibold">${item.title}</h3>
+              <p class="text-blue-600 font-bold">Rp ${(item.price * 15000).toLocaleString('id-ID')}</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-3">
+            <button class="bg-gray-200 px-2 py-1 rounded" onclick="changeQuantity(${index}, -1)">−</button>
+            <span class="font-semibold">${item.quantity}</span>
+            <button class="bg-gray-200 px-2 py-1 rounded" onclick="changeQuantity(${index}, 1)">+</button>
+            <button class="text-red-500 hover:text-red-700" onclick="removeItem(${index})"><i class="fas fa-trash"></i></button>
+          </div>
+        `;
+        cartItemsContainer.appendChild(itemElement);
+      });
+
+      cartTotal.textContent = 'Rp ' + total.toLocaleString('id-ID');
+      localStorage.setItem('cart', JSON.stringify(cart));
+    }
+
+    function changeQuantity(index, delta) {
+      cart[index].quantity += delta;
+      if (cart[index].quantity <= 0) cart.splice(index, 1);
+      renderCart();
+    }
+
+    function removeItem(index) {
+      cart.splice(index, 1);
+      renderCart();
+    }
+
+    checkoutBtn.addEventListener('click', () => {
+      checkoutSection.classList.remove('hidden');
+      generateOrderSummary();
+      checkoutSection.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    function generateOrderSummary() {
+      if (cart.length === 0) return;
+      let summaryHTML = '<h3 class="font-semibold mb-2 text-gray-800">Daftar Pesanan:</h3><ul class="space-y-2">';
+      let total = 0;
+      cart.forEach(item => {
+        const subtotal = item.price * 15000 * item.quantity;
+        total += subtotal;
+        summaryHTML += `
+          <li class="flex justify-between border-b pb-1">
+            <span>${item.title.substring(0, 30)} (${item.quantity}x)</span>
+            <span>Rp ${subtotal.toLocaleString('id-ID')}</span>
+          </li>
+        `;
+      });
+      summaryHTML += `</ul><p class="mt-3 font-bold text-right">Total: Rp ${total.toLocaleString('id-ID')}</p>`;
+      orderSummary.innerHTML = summaryHTML;
+    }
+
+    checkoutForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('buyer-name').value.trim();
+      const phone = document.getElementById('buyer-phone').value.trim();
+      const address = document.getElementById('buyer-address').value.trim();
+      const sender = document.getElementById('sender-name').value.trim() || '-';
+
+      if (!name || !phone || !address) {
+        alert('Mohon lengkapi semua data pembeli!');
+        return;
+      }
+
+      let message = `🛒 *PESANAN BARU DARI TOKOKU*\n\n`;
+      message += `👤 *Nama:* ${name}\n📱 *No. HP:* ${phone}\n🏠 *Alamat:* ${address}\n✉️ *Pengirim:* ${sender}\n\n📦 *Daftar Pesanan:*\n`;
+
+      let total = 0;
+      cart.forEach(item => {
+        const subtotal = item.price * 15000 * item.quantity;
+        total += subtotal;
+        message += `- ${item.title.substring(0, 30)} (${item.quantity}x): Rp ${subtotal.toLocaleString('id-ID')}\n`;
+      });
+      message += `\n💰 *Total: Rp ${total.toLocaleString('id-ID')}*\n\nTerima kasih 🙏`;
+
+      try {
+        const response = await fetch(FONNTE_API_URL, {
+          method: "POST",
+          headers: {
+            "Authorization": FONNTE_TOKEN
+          },
+          body: new URLSearchParams({
+            target: ADMIN_PHONE,
+            message: message
+          })
+        });
+
+        const result = await response.json();
+        if (result.status) {
+          alert("Pesanan berhasil dikirim ke WhatsApp toko!");
+          localStorage.removeItem('cart');
+          location.reload();
+        } else {
+          alert("Gagal mengirim pesan. Coba lagi nanti.");
+          console.log(result);
+        }
+      } catch (error) {
+        alert("Terjadi kesalahan saat mengirim ke Fonnte.");
+        console.error(error);
+      }
+    });
+
+    renderCart();
+  </script>
+
+</body>
+</html>
